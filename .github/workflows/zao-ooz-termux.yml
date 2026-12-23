@@ -25,12 +25,16 @@ jobs:
           ndk-version: r27c
           add-to-path: true
 
-      - name: Checkout zao/ooz
+      - name: Checkout zao/ooz and its submodules
         uses: actions/checkout@v4
         with:
           repository: zao/ooz
           path: upstream-ooz
           fetch-depth: 1
+          submodules: recursive
+
+      - name: Verify SIMDe headers
+        run: test -f upstream-ooz/simde/simde/x86/sse2.h
 
       - name: Configure Android ARM64 build
         run: |
