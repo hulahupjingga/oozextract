@@ -1,0 +1,70 @@
+name: Build zao/ooz for Termux (Android ARM64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dev"]
+    paths:
+      - ".github/workflows/zao-ooz-termux.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-arm64:
+    name: Cross-compile ooz for Termux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+
+      - name: Install CMake and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      - name: Install Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          add-to-path: true
+
+      - name: Checkout zao/ooz
+        uses: actions/checkout@v4
+        with:
+          repository: zao/ooz
+          path: upstream-ooz
+          fetch-depth: 1
+
+      - name: Configure Android ARM64 build
+        run: |
+          cmake -S upstream-ooz -B build-android \
+            -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DOOZ_BUILD_EXE=ON \
+            -DOOZ_BUILD_BUN=OFF \
+            -DOOZ_BUILD_VALIDATE=OFF
+
+      - name: Build ooz executable
+        run: cmake --build build-android --target ooz --parallel
+
+      - name: Package Termux binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          OOZ_BIN="$(find build-android -type f -name ooz -perm -u+x -print -quit)"
+          test -n "$OOZ_BIN"
+          cp "$OOZ_BIN" dist/ooz
+          tar -C dist -czf ooz-android-aarch64-termux.tar.gz ooz
+          file dist/ooz
+
+      - name: Upload Termux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ooz-android-aarch64-termux
+          path: ooz-android-aarch64-termux.tar.gz
+          if-no-files-found: error
+          retention-days: 30
